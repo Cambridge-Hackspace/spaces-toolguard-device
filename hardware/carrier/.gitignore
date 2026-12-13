@@ -20,3 +20,5 @@ _autosave-*
 .history/
 # fab.py's outputs: Gerbers, drill, BOM and placement, built from the board.
 fab/
+# The layout scripts' working files: Freerouting, its input and output.
+layout/work/
