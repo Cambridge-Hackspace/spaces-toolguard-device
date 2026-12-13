@@ -1,0 +1,32 @@
+# Reaper tenant for the carrier board (hardware/carrier): on a Linux guest
+# with KiCad 10, layout/battery.sh checks the committed board, makes and reads
+# back its fabrication files, rebuilds the layout from the schematic and
+# compares the two. The layout scripts need KiCad's Python module (pcbnew),
+# which not every KiCad build carries. The manifest is at the repository's
+# root because check.py reads the firmware's board file. What the run makes,
+# the fabrication files among it, is left in out/.
+schema = 1
+project = "toolguard-carrier"
+
+guests = ["ubuntu-26.04"]
+exec = "host"
+
+[build]
+cmd = "sh hardware/carrier/layout/guest-setup.sh > \"$REAPER_OUT\"/setup.log 2>&1; s=$?; tail -n 40 \"$REAPER_OUT\"/setup.log; exit $s"
+
+[run]
+cmd = "sh hardware/carrier/layout/battery.sh \"$REAPER_OUT\" > \"$REAPER_OUT\"/battery.log 2>&1; s=$?; grep -v 'memory leak' \"$REAPER_OUT\"/battery.log | tail -n 80; exit $s"
+
+[sync]
+exclude = [
+  "/.git/",
+  "/target/",
+  "/.embuild/",
+  "/hardware/carrier/.venv/",
+  "/hardware/carrier/layout/work/",
+  "/hardware/carrier/fab/",
+]
+
+[resources]
+cores = 4
+ram_gb = 8

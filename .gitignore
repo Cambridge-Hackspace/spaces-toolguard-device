@@ -3,3 +3,5 @@
 /components_esp32*.lock
 sdkconfig.old
 /.ota-host
+# What a reaper run brings back (.reaper.toml).
+/out/

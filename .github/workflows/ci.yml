@@ -28,7 +28,7 @@ jobs:
         run: cargo test -p toolguard-core --target x86_64-unknown-linux-gnu
 
   # The carrier board's schematic, checked against the firmware's board file
-  # and against KiCad's footprints (hardware/carrier/check.py). KiCad 10.0.8's
+  # and against KiCad's footprints (hardware/carrier/check.py). KiCad 10's
   # libraries come from KiCad's own PPA: the symbol repository keeps one file
   # per symbol, and SKiDL reads the packaged libraries.
   carrier:
@@ -44,6 +44,49 @@ jobs:
       - name: Check
         working-directory: hardware/carrier
         run: uv run --locked python check.py
+
+  # The carrier's layout against KiCad's design rules, and the files a fab is
+  # sent. check.py reads the board as text and cannot see whether its copper
+  # is sound; this can. drc-selftest.sh breaks copies of the board and
+  # requires the check to refuse each, so a check that has stopped looking
+  # fails here too. Then fab.py makes the Gerbers, drill, BOM and placement
+  # files, and fabcheck.py reads them back against the board and the
+  # schematic. sameboard-selftest.sh is here for the comparison the rebuild
+  # (layout/battery.sh, not run by CI) leans on: it reads kicad-cli's plots,
+  # and would otherwise meet a KiCad that plots differently only on the day
+  # someone rebuilds. The verdict belongs to the KiCad the PPA holds that
+  # day: a new point release can fill a ground pour differently and fail a
+  # board that passed, and that failure is one to read, not to retry.
+  layout:
+    name: Carrier board (layout and fabrication files)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: KiCad 10
+        run: |
+          sudo add-apt-repository -y ppa:kicad/kicad-10.0-releases
+          sudo apt-get install -y --no-install-recommends kicad kicad-symbols kicad-footprints
+          kicad-cli version
+      - run: pipx install uv==0.13.7
+      - name: Design rules
+        working-directory: hardware/carrier
+        run: sh layout/drc.sh carrier.kicad_pcb "$RUNNER_TEMP/drc.rpt"
+      - name: The design-rule check refuses broken boards
+        working-directory: hardware/carrier
+        run: sh layout/drc-selftest.sh
+      - name: Fabrication files, read back
+        working-directory: hardware/carrier
+        run: |
+          uv run --locked python carrier.py
+          /usr/bin/python3 fab.py
+          /usr/bin/python3 layout/run.py layout/fabcheck.py
+      - name: The board comparison tells boards apart
+        working-directory: hardware/carrier
+        run: sh layout/sameboard-selftest.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: carrier-fabrication-files
+          path: hardware/carrier/fab/
 
   # The carrier's build guide, rendered to PDF (through Typst) and HTML. Its
   # figures are built here from the board (guide/figures.py), not committed:
