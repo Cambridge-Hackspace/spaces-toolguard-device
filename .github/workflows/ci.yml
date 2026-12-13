@@ -169,7 +169,15 @@ jobs:
       - uses: actions/checkout@v7
       - run: cargo install ldproxy --locked
       - run: cargo install espup --locked --version 0.17.1
+      # The token is for GitHub's rate limit, not for access: espup asks the
+      # API for the latest toolchain release, and without a token that call
+      # counts against 60 an hour shared by every job on the runner's address.
+      # It then fails with 403 Forbidden, as it did on #33. espup sends
+      # GITHUB_TOKEN if it is set, and a workflow's own token gets 1,000 an
+      # hour for the repository.
       - name: Install the esp toolchain
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: espup install --targets esp32s3 --std
       - uses: actions/cache@v6
         with:
