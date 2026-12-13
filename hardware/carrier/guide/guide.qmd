@@ -16,7 +16,7 @@ parts your box uses and leave the rest off.
 | (a) | Door badge reader | reader, LCD |
 | (b) | Tool badge reader, one tool | reader, LCD, stop button |
 | (c) | Tool badge reader, several tools | reader, LCD, stop button, joystick |
-| (d) | Usage sensor (inside a machine) | sense input, the 7-60 V input |
+| (d) | Usage sensor (inside a machine) | sense input, the 7-36 V input |
 | (e) | Power box | relay outputs |
 | (f) | Any mix | the union |
 
@@ -65,7 +65,7 @@ the ones printed on the board.
   - Enclosure: 4 × M3 at the corners.
 - **Plugs for the pluggable terminals** (Phoenix Contact MC 1,5 family, 3.81 mm
   pitch): a 3-way plug per relay output, a 2-way per stop button, sense input
-  or 7-60 V input you use.
+  or 7-36 V input you use.
 - **Joystick** (box c): the 5-way module, on a JST-PH 8-way lead (PHR-8 housing).
 - **Power:** a USB-C supply, 5 V at 2-3 A. Not a laptop port: see @sec-bringup.
 
@@ -88,16 +88,16 @@ which choose how it talks. Fit **one set of four**.
 The I²C set is fitted by the fab by default. The firmware finds the reader on
 either bus at boot (I²C first), so the image is the same.
 
-## The 7-60 V input
+## The 7-36 V input
 
 Boxes inside a machine take power from the machine (on a Ruida laser
 controller, +24 V from CN1 or CN2 pin 6). That needs the input terminal **J2**
 and its converter, which are **left off** every other box:
-J2, D2, F2, D3, U1, C1, R3, C2, D4, L1, C3, R4, R5 and U3.
+J2, D2, F2, D3, U1, C2, R3, C3, D4, L1, C4, R4, R5 and U3.
 
-![The 7-60 V input and its converter.](figures/step-vin.svg){#fig-vin width=70%}
+![The 7-36 V input and its converter.](figures/step-vin.svg){#fig-vin width=70%}
 
-USB-C and the 7-60 V input can both be connected: each feeds the board through
+USB-C and the 7-36 V input can both be connected: each feeds the board through
 an ideal diode, and neither feeds back into the other.
 
 # Soldering the through-hole parts {#sec-solder}
@@ -105,7 +105,7 @@ an ideal diode, and neither feeds back into the other.
 Lowest parts first. Everything goes on the **back** except the status LED and
 the two module sockets, which go on the **front**.
 
-1. **The status LED, D12 (front).** 3 mm. The flat side of the LED is its
+1. **The status LED, D11 (front).** 3 mm. The flat side of the LED is its
    cathode, pin 1, the square pad. Leave its legs long enough to reach the
    panel's hole.
 
@@ -127,7 +127,7 @@ the two module sockets, which go on the **front**.
 
     ![](figures/step-relays.svg){width=48%}
 
-5. **The connectors along the edges (back):** the terminals J2 (7-60 V),
+5. **The connectors along the edges (back):** the terminals J2 (7-36 V),
    J9 (stop) and J10 (sense) as your box needs, the joystick's JST-PH J8, the
    Qwiic port J5. The USB-C, J1, is fitted by the fab.
 
@@ -147,7 +147,14 @@ the two module sockets, which go on the **front**.
 - Set the LCD's contrast on its backpack's trimmer once the box is powered.
 
 ::: {.callout-note}
-**To confirm on the first build:** that the RC522's header lines up with J7.
+**To confirm before plugging a reader in:** hold the RC522 with its parts
+towards you and its antenna to the right. Its header should then run down the
+left edge and read, from the top: SDA, SCK, MOSI, MISO, IRQ, GND, RST, 3.3V.
+J7 is wired for that order, which is the common blue module's as published,
+not read off a module to hand. A module that reads the other way would put
+its supply pins on signal lines: do not fit it.
+
+Then that the header lines up with J7 with the module's holes over H9-H12.
 The header's position on the module was assumed (centred on its short edge,
 2.5 mm in), not measured. If it is off, J7 moves on the board.
 :::

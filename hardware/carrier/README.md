@@ -29,25 +29,44 @@ uv run python carrier.py   # writes carrier.net, for KiCad's "Import Netlist"
 uv run python check.py     # the checks CI runs
 ```
 
-`check.py` checks three things, and fails on any of them:
+`check.py` checks eight things, and fails on any of them:
 
 - **the pin map**: every pin role in `toolguard-fw/boards/c5-xiao-carrier.toml`
   reaches the XIAO pad that file names, and only that one, and nothing else on
   the XIAO is wired;
 - **pins against pads**: every connected pin of every part exists as a pad on
   its footprint, read from KiCad's own library;
-- **ERC**: no errors and no warnings. The exceptions that are intended (two ideal
-  diodes driving one rail, unused pins) are declared in `carrier.py`.
+- **ERC**: no errors and no warnings. The exceptions that are intended (ideal
+  diodes driving one rail, unused pins) are declared in `carrier.py`;
+- **the layout matches the schematic**: every part is on `carrier.kicad_pcb`
+  under the netlist's ID, with its footprint, reference, value, part number
+  and do-not-fit mark, and the board has nothing else;
+- **every pad carries its pin's net**, and a pad with no pin carries none;
+- **the ideal diodes block reverse current**: each LM66100 has its enable on
+  its own output. With the enable grounded it is a closed switch, and two of
+  them tie their two supplies together;
+- **the modules fit the way they plug in**: the RC522's socket and the XIAO's
+  two, pad by pad, by position on the board, against each module's pin order
+  as `check.py` writes it down. The netlist cannot see a socket turned end
+  for end;
+- **the Qwiic port is in Qwiic's order**: GND, 3.3 V, SDA, SCL.
+
+It reads the board as text and needs no KiCad program, only the libraries.
+What it cannot see is whether the copper is sound: that is KiCad's
+design-rule check, `sh layout/drc.sh carrier.kicad_pcb`, which CI also runs
+(with `layout/drc-selftest.sh`, which breaks copies of the board and requires
+the check to refuse each).
 
 Every part has a fixed tag, so rebuilding the netlist never unlinks the layout.
 
-**The layout** is `carrier.kicad_pcb` in this folder. One step is by hand in
-KiCad: *File → Import → Netlist* with `carrier.net`, after every change to
-`carrier.py`. Placement, routing, ground and silkscreen are done by the
-scripts in [`layout/`](layout/README.md), which rebuild the board from that
-import. KiCad also makes an empty `carrier.kicad_sch` with the project;
-it stays empty. The schematic is `carrier.py`, and the netlist is the only way
-the design reaches the layout.
+**The layout** is `carrier.kicad_pcb` in this folder. No step of it is by
+hand: `sh layout/rebuild.sh` takes it from `carrier.py` to a routed, checked
+board (the netlist, the footprints and their nets, placement, routing, ground
+and silkscreen, then DRC and `check.py`). That needs KiCad 10 with its Python
+module, which not every build of KiCad has; [`layout/`](layout/README.md) says
+what else, and how to run it on a fresh Ubuntu machine. KiCad also makes an
+empty `carrier.kicad_sch` with the project; it stays empty. The schematic is
+`carrier.py`, and the netlist is the only way the design reaches the layout.
 SKiDL prints warnings about KiCad 5-9 library paths when it is imported; they are
 for tool versions this board does not use.
 
@@ -56,9 +75,9 @@ for tool versions this board does not use.
 | Block | Parts | Fitted on |
 |---|---|---|
 | USB-C power in | USB4125 (power only), 5.1 k on both CC pins, polyfuse, TVS | every box |
-| 7-60 V power in | pluggable terminal, reverse-polarity Schottky, fuse, SMBJ40 TVS, LV2862 buck to 5.17 V | boxes inside a machine (d); left off otherwise |
+| 7-36 V power in | pluggable terminal, reverse-polarity Schottky, fuse, SMBJ40 TVS, LV2862 buck to 5.17 V | boxes inside a machine (d); left off otherwise |
 | Combining the two | an LM66100 ideal diode from each | each input that is fitted |
-| The XIAO | two 1x7 sockets; its 5V pin fed through one Schottky (B5819W) | every box |
+| The XIAO | two 1x7 sockets; its 5V pin fed through a third LM66100, with 10 µF at the pin | every box |
 | I²C at 3.3 V | 4.7 k pull-ups, a Qwiic port | every box |
 | The LCD | PCA9306 level shifter to a 5 V I²C header for the backpack | (a), (b), (c) |
 | The reader | RC522 module socket; 0-ohm links choose I²C (fitted) or SPI | (a), (b), (c) |
@@ -70,19 +89,27 @@ for tool versions this board does not use.
 | Mounting | 4 M3 enclosure holes; 4 M2.5 for the LCD's standoffs; 4 M3 for the RC522 (nylon standoffs: metal detunes the antenna) | every box |
 
 The letters are the box configurations in #24. Parts marked `DNP` in the
-netlist (the 7-60 V input and buck, the SPI links) are left off by default.
+netlist (the 7-36 V input and buck, the SPI links) are left off by default.
 
 ## Facts it rests on, and where they come from
 
 - **The XIAO's pads and GPIOs**: Seeed's XIAO ESP32-C5 pinout and schematic
   rev 1.1. Its 5V pin is VBUS behind a load switch, and its power mux drops to
-  the battery input below about 4.33 V, so the 5 V path into it allows only one
-  ordinary diode drop. That is why the inputs are combined through ideal diodes.
+  the battery input below about 4.33 V (up to 4.68 V over its tolerance), so
+  the 5 V path into it has no ordinary diode in it at all: an ideal diode at
+  each input and a third at the pin. A Schottky at the pin, as the board first
+  had, took 0.4 V of the 0.6 V there is.
+- **The LM66100**: TI's datasheet (SLVSEZ8A). It blocks reverse current only
+  with its enable (~CE) on its own output; with ~CE on ground it conducts
+  both ways. ~CE must not float, an unused ST goes to ground, and it wants
+  1 µF at its input.
+- **The input is 7-36 V**, not the LV2862's 60: the SMBJ40CA across it stands
+  off 40 V, and 36 V is what a Ruida controller's supply can be.
 - **The LV2862**: TI's datasheet. 4-60 V in, 65 V transients, 0.765 V
   reference, non-synchronous (so a catch diode rated 25% over the maximum
   input), 22 µH / 10 µF out / 2.2 µF in / 100 nF boot, SHDN to VIN through
   100 k. 57.6 k over 10 k gives 5.17 V.
-- **Every symbol, footprint and pin**: KiCad 10.0.8's libraries, read rather
+- **Every symbol, footprint and pin**: KiCad 10.0.9's libraries, read rather
   than remembered. On the G5V-1, NC is pin 1 and NO is pin 10 (the symbol's
   arm rests on pin 1), the coil is 2 and 9, and the common is 5 and 6.
 - **The LCD needs the level shifter**: a PCF8574 at 5 V wants about 3.5 V for a
@@ -96,7 +123,7 @@ netlist (the 7-60 V input and buck, the SPI links) are left off by default.
 - **Keep the buck converter's loop tight** (LV2862, input capacitor, catch diode,
   inductor) in one corner over solid ground, far from the antenna and I²C.
 - **Field wiring on one edge**: the terminals, with K1, K2 and their LEDs.
-- **Power on a side edge**: USB-C, the ideal diodes and the 7-60 V terminal,
+- **Power on a side edge**: USB-C, the ideal diodes and the 7-36 V terminal,
   with the XIAO's own USB-C facing the same edge, and a route for its antenna
   cable to a vent or plastic.
 - **SMD parts on the back** for one-sided assembly; the front carries only the
@@ -134,7 +161,11 @@ copper clear of that whole area plus a few millimetres.
 ## Ordering
 
 ```sh
-python3 fab.py        # KiCad 10's pcbnew and kicad-cli; no uv environment needed
+uv run --locked python carrier.py              # carrier.net, which the last step reads
+uv run --locked python check.py                # the eight checks above
+sh layout/drc.sh carrier.kicad_pcb             # KiCad's design rules: nothing found
+python3 fab.py                                 # KiCad 10's pcbnew and kicad-cli
+python3 layout/run.py layout/fabcheck.py       # what fab.py wrote, read back
 ```
 
 writes `fab/` (git-ignored: it is built from `carrier.kicad_pcb`):
@@ -143,15 +174,32 @@ writes `fab/` (git-ignored: it is built from `carrier.kicad_pcb`):
 |---|---|
 | `carrier-r1-gerbers.zip` | the bare board: Gerbers and drill files, origin at the bottom-left corner |
 | `usb/bom.csv`, `usb/cpl.csv` | assembly of every box except (d): what the fab fits, and where |
-| `vin/bom.csv`, `vin/cpl.csv` | assembly for box (d), with the 7-60 V input fitted |
+| `vin/bom.csv`, `vin/cpl.csv` | assembly for box (d), with the 7-36 V input fitted |
 | `*/hand-solder.csv` | the through-hole parts you solder yourself |
 | `*/not-fitted.csv` | the parts that variant leaves off |
 
 The BOM uses PCBWay's columns. The fab assembles the back only (every
 surface-mount part, the USB-C included); the through-hole parts come loose and
-are soldered by hand ([the build guide](guide/guide.qmd)). Run DRC before an
-order: `kicad-cli pcb drc carrier.kicad_pcb` reports 0 violations and 0
-unconnected items.
+are soldered by hand ([the build guide](guide/guide.qmd)).
+
+`layout/fabcheck.py` is the last look before an order. The checks above judge
+`carrier.kicad_pcb`; what is ordered is what `fab.py` made of it, on whatever
+KiCad that machine has. It reads the files back: every drilled hole against
+the board's pads and vias, the outline (one closed loop, 88 x 95 mm), each
+Gerber against a plot of the board as it is stored (so ground pours that
+KiCad refilled differently from the ones DRC passed do not reach the fab
+unseen), the zip, and both variants' BOM, placement and not-fitted lists
+against the schematic. Order only from a `fab/` it has passed.
+
+Three things no script here checks, to do by eye or ask of the fab:
+
+- open the Gerbers in a viewer (KiCad's GerbView, or the fab's own preview)
+  and look at them once;
+- every assembled part is on the back, and a placement's rotation is KiCad's:
+  ask the fab to confirm the polarity of the diodes, LEDs and ICs against the
+  silkscreen before it assembles;
+- the board has no fiducial marks. PCBWay places from the pads at these
+  pitches (0.65 mm at the finest); another fab may ask for them.
 
 ## Not decided yet
 
@@ -159,5 +207,12 @@ unconnected items.
   resistors and capacitors, which go by value and package. Where the fab
   offers an equivalent it holds in stock, check it against the rating in the
   part's value (`fab.py` lists any part that has neither).
-- **The RC522's header**: its position and pin order on the module were
-  assumed, not measured (the guide's "Putting it together").
+- **The RC522's header**: its position on the module was assumed, not
+  measured, and its pin order (SDA, SCK, MOSI, MISO, IRQ, GND, RST, 3.3V) is
+  the common blue module's as published, not read off a module to hand.
+  `check.py` holds the socket to that order; nothing checks the order itself,
+  or the position (the guide's "Putting it together"). Both want one look at
+  a real module before an order.
+- **The part numbers** were checked against manufacturers' pages, not against
+  a distributor's stock: confirm each can be bought, and is not being
+  withdrawn, when the BOM is quoted.
