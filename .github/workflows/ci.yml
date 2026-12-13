@@ -169,8 +169,23 @@ jobs:
       - uses: actions/checkout@v7
       - run: cargo install ldproxy --locked
       - run: cargo install espup --locked --version 0.17.1
+      # The token is for GitHub's rate limit, not for access: espup asks the
+      # API for the latest toolchain release, and without a token that call
+      # counts against 60 an hour shared by every job on the runner's address.
+      # It then fails with 403 Forbidden, as it did on #33. espup sends
+      # GITHUB_TOKEN if it is set, and a workflow's own token gets 1,000 an
+      # hour for the repository.
+      #
+      # The version is pinned because an unpinned install broke this job with
+      # no change in the repository: 1.97.0.0 built (2026-11-25), and
+      # 1.100.0.0 puts the build one folder deeper (build/esp-idf-sys/<hash>/
+      # where it was build/esp-idf-sys-<hash>/), so the fixed-depth path to
+      # partitions.csv in sdkconfig.defaults lands in target/ and the build
+      # stops. Raise it together with that path (#35).
       - name: Install the esp toolchain
-        run: espup install --targets esp32s3 --std
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: espup install --targets esp32s3 --std --toolchain-version 1.97.0.0
       - uses: actions/cache@v6
         with:
           path: .embuild
