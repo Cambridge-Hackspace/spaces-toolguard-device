@@ -117,7 +117,7 @@ svg("step-links", "back", {"R_RC_I2C_SDA", "R_RC_I2C_SCL", "R_RC_I2C_A1", "R_RC_
     "Back: the reader's 0-ohm links, beside its header")
 svg("step-vin", "back", {"J_VIN", "D_REV", "F_VIN", "D_TVS_VIN", "U_BUCK", "C_VIN", "R_SHDN", "C_BOOT",
                          "D_CATCH", "L_BUCK", "C_VOUT", "R_FB_TOP", "R_FB_BOT", "U_OR_VIN"},
-    "Back: the 7-60 V input and its converter, fitted only inside a machine")
+    "Back: the 7-36 V input and its converter, fitted only inside a machine")
 
 for side in ("top", "bottom"):
     subprocess.run(["kicad-cli", "pcb", "render", "--side", side, "--width", "1200", "--height", "1300",

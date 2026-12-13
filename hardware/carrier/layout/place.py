@@ -3,7 +3,8 @@ rotation, the board outline, the RC522 antenna keep-out and the licence text.
 
     python3 layout/place.py        # from hardware/carrier, with KiCad closed
 
-Needs carrier.net (run carrier.py first) and KiCad 10's pcbnew. Board
+Needs carrier.net (run carrier.py first), a board that already has that
+netlist's footprints (layout/netlist.py), and KiCad 10's pcbnew. Board
 coordinates are in mm from the board's top-left corner, as seen from the
 FRONT; KiCad's origin offset O is added on the way in.
 
@@ -15,7 +16,6 @@ import re
 import pcbnew
 
 BOARD = "carrier.kicad_pcb"
-FPDIR = "/usr/share/kicad/footprints"
 O = (100.0, 100.0)
 W, H = 88.0, 95.0
 mm = pcbnew.FromMM
@@ -28,7 +28,7 @@ def P(x, y):
 b = pcbnew.LoadBoard(BOARD)
 tag2ref = {}  # from each part's SKiDL Tag field in the netlist
 
-# --- every netlist part on the board, linked as the import would link it ---
+# --- the board has the netlist's parts, each linked to its own ---------------
 net = open("carrier.net").read()
 comps = {}
 for blk in re.split(r"\(comp\s*\n", net)[1:]:
@@ -41,20 +41,10 @@ for blk in re.split(r"\(comp\s*\n", net)[1:]:
     comps[ref] = (val, fp, ts)
     tag2ref[tag] = ref
 fps = {f.GetReference(): f for f in b.GetFootprints()}
+differ = sorted(set(fps) ^ set(comps))
+assert not differ, f"the board and the netlist do not have the same parts ({differ}): run layout/netlist.py"
 for ref, (val, fpid, ts) in comps.items():
-    if ref in fps:
-        assert fps[ref].GetPath().AsString() == "/" + ts, f"{ref}: path differs from the netlist"
-        continue
-    lib, name = fpid.split(":", 1)
-    f = pcbnew.FootprintLoad(f"{FPDIR}/{lib}.pretty", name)
-    f.SetReference(ref)
-    f.SetValue(val)
-    f.SetPath(pcbnew.KIID_PATH("/" + ts))
-    b.Add(f)
-    fps[ref] = f
-    print("added", ref, fpid)
-extra = set(fps) - set(comps)
-assert not extra, f"on the board but not in the netlist: {extra}"
+    assert fps[ref].GetPath().AsString() == "/" + ts, f"{ref}: path differs from the netlist"
 
 
 def fp(tag):
@@ -249,9 +239,12 @@ RC = (23.55, 47.0)
 for tag, (x, y) in {"H_RC1": (16.15, 2.55), "H_RC2": (16.15, 36.7),
                     "H_RC3": (53.55, 7.0), "H_RC4": (53.55, 31.9)}.items():
     put(tag, RC[0] + x, RC[1] + y)
-# Its header: assumed centred on the module's short edge, 2.5 mm in; pin 1
-# (SDA) lowest on the board, 3.3V highest. TO CONFIRM against the module.
-align("J_RC522", False, "1", "8", (RC[0] + 2.5, RC[1] + 28.59), (0, -1))
+# Its header: assumed centred on the module's short edge, 2.5 mm in. Seen
+# from its component side with the antenna to the right, which is how it
+# sits here, the module's header reads SDA at the top to 3.3V at the bottom,
+# so pin 1 (SDA) is highest on the board. check.py holds the socket to that
+# order. The header's POSITION on the module is still to confirm on one.
+align("J_RC522", False, "1", "8", (RC[0] + 2.5, RC[1] + 10.81), (0, 1))  # RC_PIN1, below
 put("LED_STATUS", 12.0, 52.0)
 put("R_STATUS", 12.0, 48.5, 0, True)  # its resistor, on the back
 align("J_LCD", False, "1", "4", (17.5, 49.0), (0, 1))  # a 4-wire cable to the backpack
@@ -269,18 +262,22 @@ on_edge("J_USB", True, "left", 17.5, inset=0.0)
 # footprint: rows 15.24 mm apart; seen from behind (its top), USB up, D0 is
 # top-left and 5V top-right. In front coordinates that puts the D0..D6 row at
 # +7.62 and the 5V..D7 row at -7.62 from its centre, both starting at the USB
-# end (+x).
-XC = (72.5, 30.5)
+# end (+x). Its centre is 2 mm above the middle of the gap it sits in: the
+# nut on the LCD's lower right standoff (H_LCD4, 5.5 mm across flats) comes
+# through to this side, and has to clear the D0..D6 socket's body.
+XC = (72.5, 28.5)
 align("J_XIAO_L", True, "1", "7", (XC[0] + 7.62, XC[1] + 7.62), (-1, 0))
 align("J_XIAO_R", True, "1", "7", (XC[0] + 7.62, XC[1] - 7.62), (-1, 0))
 
-# Power: USB in at the left edge, the 7-60 V input at the top left.
+# Power: USB in at the left edge, the 7-36 V input at the top left.
 B = True
 put("F_USB", 11.5, 21.0, 90, B)
 put("D_TVS_USB", 16.0, 21.5, 90, B)
 put("R_CC1", 11.0, 27.5, 90, B)
 put("R_CC2", 13.0, 27.5, 90, B)
 put("U_OR_USB", 19.5, 25.5, 0, B)
+# Its input capacitor, VBUS_F end towards its input pin.
+align("C_USB", True, "1", "2", (16.78, 26.5), (-1, 0))
 put("C_5V", 19.5, 29.0, 0, B)
 put("D_REV", 12.5, 15.0, 0, B)
 put("F_VIN", 19.5, 15.0, 0, B)
@@ -295,7 +292,10 @@ put("C_VOUT", 35.0, 32.0, 0, B)
 put("R_FB_TOP", 29.5, 31.0, 90, B)
 put("R_FB_BOT", 27.5, 31.0, 90, B)
 put("U_OR_VIN", 23.5, 31.0, 0, B)
-put("D_XIAO", 60.5, 25.0, 90, B)
+# The XIAO's own ideal diode and its capacitor, under the XIAO (it stands
+# 8.5 mm off the board on its sockets), at its 5V and GND pins.
+put("U_XIAO_5V", 75.0, 25.2, 0, B)
+align("C_XIAO_5V", True, "1", "2", (XC[0] + 7.3, XC[1] - 3.6), (-1, 0))
 
 # I2C: the joystick's expander under its connector, the level shifter and
 # pull-ups between the XIAO and the LCD's cable.
@@ -310,14 +310,20 @@ put("R_SDA5_PU", 41.0, 38.5, 0, B)
 put("R_SCL5_PU", 45.0, 38.5, 0, B)
 
 # The sense input and the stop button, under their terminals, in the band
-# between the top edge's connectors (to y 11) and the XIAO's sockets.
+# between the top edge's connectors (to y 11) and the XIAO's sockets (from
+# y 19). The stop button's parts go right of the sense row, its ESD diode
+# first, nearest its terminal.
 row([("R_SENSE_LED", 0), ("U_SENSE", 0), ("D_SENSE_REV", 90), ("R_SENSE_PU", 90)], 50.5, 11.6)
-row([("R_STOP", 0), ("R_STOP_PU", 0), ("C_STOP", 0), ("D_ESD_STOP", 0)], 66.0, 18.0)
+row([("D_ESD_STOP", 0), ("R_STOP", 0), ("R_STOP_PU", 0), ("C_STOP", 0)], 72.9, 15.1)
 
-# The reader's links and bulk capacitor, beside its header.
-for i, tag in enumerate(("R_RC_I2C_SDA", "R_RC_I2C_SCL", "R_RC_I2C_A1", "R_RC_I2C_A0",
-                         "R_RC_SPI_CS", "R_RC_SPI_MISO", "R_RC_SPI_SCLK", "R_RC_SPI_MOSI")):
-    put(tag, 31.0 if i < 4 else 34.5, 60.0 + 3.0 * (i % 4), 0, B)
+# The reader's links and bulk capacitor, beside its header: each pair of
+# links level with the header pin it serves (SDA, SCK, MOSI, MISO from the
+# top), so no two of the four cross on their way there.
+RC_PIN1 = RC[1] + 10.81
+for i, pair in enumerate((("R_RC_I2C_SDA", "R_RC_SPI_CS"), ("R_RC_I2C_A1", "R_RC_SPI_SCLK"),
+                          ("R_RC_I2C_A0", "R_RC_SPI_MOSI"), ("R_RC_I2C_SCL", "R_RC_SPI_MISO"))):
+    for tag, x in zip(pair, (31.0, 34.5)):
+        put(tag, x, RC_PIN1 + 2.54 * i, 0, B)
 put("C_RC522", 30.0, 54.0, 0, B)
 
 # The two outputs at the bottom left: relays above their terminals.
@@ -325,9 +331,13 @@ on_edge("J_K1", True, "bottom", 8.5)
 on_edge("J_K2", True, "bottom", 23.0)
 _, y = box("K1", 0.8, 58.0, 90)
 box("K2", 0.8, y + 0.6, 90)
-for n, x in ((1, 14.6), (2, 19.6)):
-    column([(f"Q_K{n}", 0), (f"R_K{n}_GATE", 0), (f"R_K{n}_PD", 0), (f"D_K{n}_FLY", 90),
-            (f"LED_K{n}", 0), (f"R_K{n}_LED", 0)], x, 57.5, gap=0.3)
+# Each relay's driver in a column beside it. The second column is turned
+# round, so its coil and +5V pads face the channel between the two, where
+# the relay's pins are, and not the reader's socket 2.5 mm to its right: with
+# them on that side the coil's track had to loop round a socket pin.
+for n, x, turn in ((1, 14.6, 0), (2, 19.6, 180)):
+    column([(f"Q_K{n}", turn), (f"R_K{n}_GATE", turn), (f"R_K{n}_PD", turn), (f"D_K{n}_FLY", 90),
+            (f"LED_K{n}", turn), (f"R_K{n}_LED", turn)], x, 57.5, gap=0.3)
 
 # Fixed by the panel and the modules: locked, so a re-import never moves them.
 for tag in ("H1", "H2", "H3", "H4", "H_LCD1", "H_LCD2", "H_LCD3", "H_LCD4",

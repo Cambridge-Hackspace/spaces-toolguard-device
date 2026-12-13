@@ -13,8 +13,8 @@ the source):
 
 Two variants, differing only in what is fitted:
 
-    usb   every box except (d): power from USB-C, the 7-60 V input left off
-    vin   box (d), inside a machine: the 7-60 V input and its converter fitted
+    usb   every box except (d): power from USB-C, the 7-36 V input left off
+    vin   box (d), inside a machine: the 7-36 V input and its converter fitted
 
 The I2C reader links are fitted in both; the SPI ones never are (guide,
 "Which reader").
@@ -23,6 +23,9 @@ The source board is not changed: the script works on a copy, marks that
 variant's do-not-fit parts on it (the schematic's DNP field, which the
 netlist import does not turn into KiCad's own flag), and puts the
 drill/place origin at the board's bottom-left corner.
+
+Afterwards `python3 layout/run.py layout/fabcheck.py` reads all of it back
+against the board and the schematic. Order from a fab/ that has passed it.
 """
 
 import csv
@@ -43,7 +46,7 @@ NAME = "carrier-r1"
 
 LAYERS = ["F.Cu", "B.Cu", "F.Paste", "B.Paste", "F.SilkS", "B.SilkS", "F.Mask", "B.Mask", "Edge.Cuts"]
 
-# The DNP parts that the vin variant fits: the 7-60 V input. Everything else
+# The DNP parts that the vin variant fits: the 7-36 V input. Everything else
 # marked DNP (the SPI links) stays off in both.
 VIN_TAGS = {"J_VIN", "D_REV", "F_VIN", "D_TVS_VIN", "U_BUCK", "C_VIN", "R_SHDN", "C_BOOT",
             "D_CATCH", "L_BUCK", "C_VOUT", "R_FB_TOP", "R_FB_BOT", "U_OR_VIN"}

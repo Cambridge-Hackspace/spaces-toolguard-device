@@ -1,8 +1,8 @@
 """The ToolGuard carrier board, as SKiDL (#25).
 
-`uv run python carrier.py` writes `carrier.net`, a KiCad netlist the layout
-(in KiCad, by hand) imports. `uv run python check.py` checks this circuit
-against the firmware's board file.
+`uv run python carrier.py` writes `carrier.net`, the KiCad netlist the layout
+is rebuilt from (layout/README.md). `uv run python check.py` checks this
+circuit against the firmware's board file, and the layout against both.
 
 One board for every box (#24): a door reader, a tool reader with a stop
 button and a joystick, a usage sensor inside a machine, a power box. Parts a
@@ -14,11 +14,16 @@ Facts this rests on, each checked rather than remembered:
 - The XIAO ESP32-C5's edge pins and their GPIOs: Seeed's pinout
   (XIAO_ESP32C5_Pinout.xlsx) and schematic rev 1.1. Its 5V pin is VBUS
   behind a TPS22916C load switch; its power mux falls back to the battery
-  input when VBUS is under ~4.33 V, so only one ordinary diode drop is
-  allowed on the 5 V path into it.
+  input when VBUS is under ~4.33 V, so the 5 V path into it has no ordinary
+  diode in it at all: an ideal diode at each input and another at the pin.
+- The LM66100 ideal diode: TI datasheet SLVSEZ8A. With its enable (~CE) on
+  its own output it blocks reverse current (8.3.2); with ~CE on ground it is
+  a closed switch that conducts both ways (8.3.1). ~CE must not float, an
+  unused ST goes to ground, and it wants 1 uF at its input. check.py holds
+  every one on the board to the first of those.
 - The LV2862 buck: TI datasheet (4-60 V in, 0.765 V reference,
   non-synchronous, 22 uH / 10 uF / 2.2 uF / 100 nF, SHDN via 100 k to VIN).
-- Every symbol and footprint name, and every pin used: KiCad 10.0.8's
+- Every symbol and footprint name, and every pin used: KiCad 10.0.9's
   libraries, read rather than assumed. The G5V-1's NC is pin 1 and NO is
   pin 10 (the symbol's arm rests on pin 1); coil 2-9; common 5 and 6.
 - The pin map: toolguard-fw/boards/c5-xiao-carrier.toml, the firmware's
@@ -141,8 +146,11 @@ def build():
                    footprint="Diode_SMD:D_SMA", mpn="SMAJ5.0CA")
     usb_fused += tvs_usb[1]
     gnd += tvs_usb[2]
+    # The ideal diode's input capacitor. Small: it is on VBUS before any
+    # switch, where USB allows a device 10 uF at most.
+    c("C_USB", "1uF 16V", usb_fused, gnd)
 
-    # --- Power in: 7-60 V terminal and the optional buck ------------------
+    # --- Power in: 7-36 V terminal and the optional buck ------------------
     # Fitted only on boxes that live inside a machine (#25): a Ruida's
     # controller gives +24 V on CN1/CN2 pin 6, and can run at 36 V.
     j_vin = part("Connector_Generic", "Conn_01x02", "J_VIN",
@@ -169,8 +177,11 @@ def build():
     vin += tvs_vin[1]
     gnd += tvs_vin[2]
 
+    # TI sells the 770 kHz part as LV2862XLVDDCR and no other way: there is
+    # no "LV2862XDDCR", which this board's BOM once asked for. Its DDC package
+    # is a thin SOT-23-6 on the same lands.
     buck = part("Regulator_Switching", "LV2862XDDC", "U_BUCK",
-                footprint="Package_TO_SOT_SMD:SOT-23-6", mpn="LV2862XDDCR", dnp=True)
+                footprint="Package_TO_SOT_SMD:SOT-23-6", mpn="LV2862XLVDDCR", dnp=True)
     vin += pin(buck, "VIN")
     gnd += pin(buck, "GND")
     c("C_VIN", "2.2uF 100V", vin, gnd, footprint="Capacitor_SMD:C_1206_3216Metric", dnp=True)
@@ -180,7 +191,7 @@ def build():
     c("C_BOOT", "100nF", pin(buck, "CB"), sw, dnp=True)
     d_catch = part("Device", "D_Schottky", "D_CATCH", value="100V 1A",
                    footprint="Diode_SMD:D_SMA", mpn="SS110",
-                   note="rated 25% over the 60 V maximum input", dnp=True)
+                   note="100 V: over the SMBJ40CA's 64.5 V clamp, with margin", dnp=True)
     sw += pin(d_catch, "K")
     gnd += pin(d_catch, "A")
     v5_buck = Net("+5V2_BUCK")
@@ -191,7 +202,7 @@ def build():
     v5_buck += ind[2]
     c("C_VOUT", "10uF 16V", v5_buck, gnd, footprint="Capacitor_SMD:C_0805_2012Metric", dnp=True)
     # VOUT = 0.765 V x (1 + 57.6 k / 10 k) = 5.17 V: a little over 5 V, so
-    # the XIAO's 5V pin stays clear of its 4.33 V brownout behind the diode.
+    # the XIAO's 5V pin stays clear of its 4.33 V brownout.
     fb = Net("BUCK_FB")
     fb += pin(buck, "FB")
     r("R_FB_TOP", "57.6k 1%", v5_buck, fb, dnp=True)
@@ -200,16 +211,25 @@ def build():
     # --- Combine the two inputs: ideal diodes -----------------------------
     # Two ordinary diodes in a row would leave the XIAO's 5V pin at or under
     # its 4.33 V brownout. An LM66100 drops tens of mV.
-    for tag, src, dnp in (("U_OR_USB", usb_fused, False), ("U_OR_VIN", v5_buck, True)):
+    def ideal_diode(tag, src, out, dnp=False):
+        """An LM66100 from `src` to `out`, wired to block reverse current:
+        its enable on its own output, so it opens whenever `out` is the
+        higher. (With the enable on ground it never opens, and two of them
+        would tie their two supplies together.) Each input has its own
+        capacitor: C_USB, C_VOUT, C_5V."""
+        nonlocal gnd  # `gnd += pin` rebinds it
         ideal = part("Power_Management", "LM66100DCK", tag,
                      footprint="Package_TO_SOT_SMD:SOT-363_SC-70-6", mpn="LM66100DCKR", dnp=dnp)
         src += pin(ideal, "VIN")
-        v5 += pin(ideal, "VOUT")
-        gnd += pin(ideal, "GND"), pin(ideal, "~{CE}")  # always on
-        NC += pin(ideal, "ST")  # status output: not used
-        # Two outputs on one rail is the point of an OR: each blocks reverse
+        out += pin(ideal, "VOUT"), pin(ideal, "~{CE}")
+        gnd += pin(ideal, "GND"), pin(ideal, "ST")  # status output: not used
+        # Several outputs on one rail is the point of an OR, and the XIAO
+        # drives its 5V pin too when its own USB is in: each blocks reverse
         # current, so ERC's power-out conflict does not apply here.
         pin(ideal, "VOUT").do_erc = False
+
+    ideal_diode("U_OR_USB", usb_fused, v5)
+    ideal_diode("U_OR_VIN", v5_buck, v5, dnp=True)
     c("C_5V", "10uF 10V", v5, gnd, footprint="Capacitor_SMD:C_0805_2012Metric")
 
     # --- The XIAO ESP32-C5, socketed -----------------------------------------
@@ -227,15 +247,16 @@ def build():
     }
     gnd += xiao["GND"]
     v3 += xiao["3V3"]
-    # One ordinary diode into the XIAO's 5V pin, so a laptop on the XIAO's
+    # A third ideal diode into the XIAO's 5V pin, so a laptop on the XIAO's
     # own USB never backfeeds the carrier, and the carrier never pushes
-    # current into the laptop (#25).
+    # current into the laptop (#25). A Schottky here cost 0.4 V of the 0.6 V
+    # between a 5 V supply and the XIAO's brownout.
     xiao_5v = Net("XIAO_5V")
     xiao_5v += xiao["5V"]
-    d_xiao = part("Device", "D_Schottky", "D_XIAO", value="40V 1A",
-                  footprint="Diode_SMD:D_SOD-123", mpn="B5819W")
-    v5 += pin(d_xiao, "A")
-    xiao_5v += pin(d_xiao, "K")
+    ideal_diode("U_XIAO_5V", v5, xiao_5v)
+    # At the pin: the XIAO's radio draws in bursts, at the far end of the
+    # board from C_5V.
+    c("C_XIAO_5V", "10uF 10V", xiao_5v, gnd, footprint="Capacitor_SMD:C_0805_2012Metric")
 
     nets = {}
     for role, edge in (("SENSE", "D0"), ("RELAY", "D1"), ("STRIKE", "D2"), ("CS", "D3"),
@@ -262,8 +283,10 @@ def build():
     # A PCF8574 backpack at 5 V needs ~3.5 V for a logic high, which a 3.3 V
     # bus does not give. The PCA9306 translates, and the backpack's own
     # pull-ups can stay.
+    # In SO8 it is NXP's PCA9306D (reel: PCA9306D,118). TI makes it only in
+    # smaller packages, and its "PCA9306DR" does not exist.
     lvl = part("Interface", "PCA9306", "U_LVL",
-               footprint="Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", mpn="PCA9306DR")
+               footprint="Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", mpn="PCA9306D,118")
     gnd += pin(lvl, "GND")
     v3 += pin(lvl, "VREF1")
     sda += pin(lvl, "SDA1")
@@ -344,8 +367,10 @@ def build():
     r("R_STOP", "1k", stop_in, stop)
     r("R_STOP_PU", "10k", stop, v3)
     c("C_STOP", "100nF", stop, gnd)
+    # The PESD3V3S1UB is a SOD523 part (the series' UB suffix). On SOD-323
+    # lands, which this had first, its leads barely reach the pads.
     esd_stop = part("Device", "D_TVS", "D_ESD_STOP", value="3.3V ESD",
-                    footprint="Diode_SMD:D_SOD-323", mpn="PESD3V3S1UB")
+                    footprint="Diode_SMD:D_SOD-523", mpn="PESD3V3S1UB")
     stop_in += esd_stop[1]
     gnd += esd_stop[2]
 
