@@ -55,10 +55,13 @@ The whole run takes about three minutes; Freerouting is one of them. `java`
 must be Java 25 or later (`/usr/lib/jvm/java-27-openjdk/bin/java` on the
 machine this was done on, where the default is 17).
 
-The logo needs its polygons first, once, from the SVG (which is not in this
-repository):
+The logo needs its polygons first, once, from `layout/chs-logo-cutout.svg`:
 
-    uv run --no-project --with svgelements==1.9.6 python layout/logo.py flatten LOGO.svg layout/work/logo.json
+    uv run --no-project --with svgelements==1.9.6 python layout/logo.py flatten layout/chs-logo-cutout.svg layout/work/logo.json
+
+That file is Cambridge Hackspace's logo, the cutout version with the icons
+only. It is the Hackspace's own mark: the hardware licence covers this board,
+not use of the logo on anything else.
 
 Afterwards, the things built from the board: `python3 fab.py`, and the guide
 (`cd guide && python3 figures.py && quarto render`).
