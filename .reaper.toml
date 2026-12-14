@@ -1,10 +1,10 @@
 # Reaper tenant for the carrier board (hardware/carrier): on a Linux guest
 # with KiCad 10, layout/battery.sh checks the committed board, makes and reads
-# back its fabrication files, rebuilds the layout from the schematic and
-# compares the two. The layout scripts need KiCad's Python module (pcbnew),
-# which not every KiCad build carries. The manifest is at the repository's
-# root because check.py reads the firmware's board file. What the run makes,
-# the fabrication files among it, is left in out/.
+# back its fabrication files, rebuilds the layout from the schematic, compares
+# the two, and renders the build guide. The layout scripts need KiCad's Python
+# module (pcbnew), which not every KiCad build carries. The manifest is at the
+# repository's root because check.py reads the firmware's board file. What the
+# run makes, the fabrication files and the guide among it, is left in out/.
 schema = 1
 project = "toolguard-carrier"
 

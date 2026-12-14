@@ -14,8 +14,9 @@ everything else here but the two DRC scripts, needs KiCad's Python module,
 `pcbnew`. Not every KiCad has it (FreeBSD's package does not; Ubuntu's, from
 KiCad's PPA, does): `python3 -c 'import pcbnew'` says. `guest-setup.sh`
 installs everything on a fresh Ubuntu 26.04 machine, and `battery.sh` runs
-the whole of this there: the checks, the fabrication files, a rebuild, and a
-comparison of the rebuilt board with the committed one. The repository's
+the whole of this there: the checks, the fabrication files, a rebuild, a
+comparison of the rebuilt board with the committed one, and the guide
+rendered. The repository's
 `.reaper.toml` does both on a throwaway virtual machine.
 
 ## Tools
@@ -27,6 +28,7 @@ comparison of the rebuilt board with the committed one. The repository's
 | Java | 25 | the jar needs Java 25 or later (class file version 69); Java 17 refuses it |
 | uv, SKiDL 3.0.0 | as locked | `carrier.py` and `check.py`, to write `carrier.net` |
 | svgelements | 1.9.6 | only for the logo, through `uv run --with` |
+| Quarto | 1.11.9, as in CI | only for the guide; it carries its own Typst and Pandoc |
 
 Freerouting is not in the repository. Download the jar into `layout/work/`
 (git-ignored):
@@ -141,7 +143,8 @@ Afterwards, the things built from the board: `python3 fab.py`, then
   the ways a rebuild changes a board.
 - **`rebuild.sh`** is the steps above, each one a gate; **`guest-setup.sh`**
   installs what they need on a fresh Ubuntu 26.04 machine; **`battery.sh`**
-  is everything, and leaves the fabrication files with their checksums.
+  is everything, and leaves the fabrication files with their checksums and
+  the rendered guide.
 
 ## Changing things
 

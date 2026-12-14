@@ -12,7 +12,9 @@
 # one (after the comparison's own test), which is what says the committed
 # board is the scripts' and not an edit made since. The committed board is
 # put back afterwards, whatever happened. Last, the guide's figures, which
-# name parts by tag and stop on one that has gone.
+# name parts by tag and stop on one that has gone, and the guide rendered
+# from them as CI renders it, PDF and HTML, and copied out. That it renders
+# says its figures exist and its markup holds; not that what it says is so.
 set -eu
 cd "$(dirname "$0")/.."
 PATH="$HOME/.local/bin:$PATH"
@@ -54,5 +56,14 @@ trap - EXIT
 
 step "the guide's figures"
 (cd guide && xvfb-run -a python3 figures.py)
+
+step "the guide"
+rm -rf guide/_build
+(cd guide && quarto render)
+for f in guide.pdf guide.html; do
+    [ -s "guide/_build/$f" ] || { echo "battery: quarto made no $f" >&2; exit 1; }
+done
+rm -rf "$out/guide"
+cp -R guide/_build "$out/guide"
 
 printf '\nbattery: all of it passed; the files to order from are in %s/fab\n' "$out"
