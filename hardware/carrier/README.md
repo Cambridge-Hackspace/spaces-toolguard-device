@@ -48,7 +48,8 @@ uv run python check.py     # the checks CI runs
 - **the modules fit the way they plug in**: the RC522's socket and the XIAO's
   two, pad by pad, by position on the board, against each module's pin order
   as `check.py` writes it down. The netlist cannot see a socket turned end
-  for end;
+  for end. The RC522's socket is also held to where the header is on the
+  module, from the two mounting holes beside it;
 - **the Qwiic port is in Qwiic's order**: GND, 3.3 V, SDA, SCL.
 
 It reads the board as text and needs no KiCad program, only the libraries.
@@ -158,6 +159,51 @@ measure square-on from the bottom-left hole to the left edge and to the bottom
 edge. The antenna is between and below the bottom pair: keep the carrier's
 copper clear of that whole area plus a few millimetres.
 
+Its header, measured on one module (2026-12), in the same view: the row of
+eight pins runs along the top edge, SDA at the right and 3.3V at the left.
+What the fit depends on is where the pins are against the top pair of holes.
+That was taken off two photographs of the module, each flattened to the
+board's plane and scaled by the header's own 2.54 mm pitch, using only what
+lies in that plane: the pads' edges, the silkscreen box round them, and the
+bare rings round the holes.
+
+| | photo 1 | photo 2 | the board |
+|---|---|---|---|
+| row of pins above the top holes | 13.6 mm | 13.6 mm | 13.65 mm |
+| SDA pin in from the top-right hole | 7.63 mm | 7.67 mm | 7.7 mm |
+| 3.3V pin in from the top-left hole | 8.66 mm | 8.68 mm | 8.67 mm |
+| top holes apart (34.15 by caliper) | 34.07 mm | 34.13 mm | 34.15 mm |
+| bottom holes apart (24.95) | 25.04 mm | 25.00 mm | 24.95 mm |
+| top pair to bottom pair (37.4) | 37.37 mm | 37.06 mm | 37.4 mm |
+
+The last three rows are the method checked against the caliper's figures in
+the table above. The first row is the least sure, about 0.15 mm either way:
+it is measured across the pitch that scales it, and the two holes gave
+figures 0.1 to 0.3 mm apart. So the header is half a millimetre nearer the
+SDA side than centred between the holes. `check.py` holds the socket to the
+first two figures.
+
+Two other sources, and where they stand:
+
+- A reseller's drawing of the module (Handson Technology's), scaled the same
+  way, has the row 13.7 mm from the top holes and about 0.3 mm towards SDA.
+- By caliper on the same module, the SDA pin's centre is 10.45 mm from the
+  right edge and the 3.3V pin's 11.5 mm from the left. With the 17.78 mm
+  between them that is 39.73 mm on a 39.4 mm board, so each is 0.15 mm or so
+  over: 7.74 mm from the hole, against the photographs' 7.65.
+- Also by caliper, the row is 1.7 mm from the top edge and the near wall of
+  the top-left hole 14.35 mm from it, which would put the row 14.3 to
+  14.45 mm from the holes. The photographs and the drawing both say that is
+  0.6 mm or more too far, and the board does not follow it. In the
+  photographs the row is about 2.0 mm from the edge and the holes about
+  15.7 mm (16.15 in the table above): the module's edges, broken out of a
+  panel, are poor things to measure from, and nothing here that matters to
+  the fit is measured from them.
+
+Not known: whether modules bought later, or from another maker, have their
+header in the same place. An M3 screw has 0.3 mm or so of play in these
+holes.
+
 ## Ordering
 
 ```sh
@@ -207,12 +253,10 @@ Three things no script here checks, to do by eye or ask of the fab:
   resistors and capacitors, which go by value and package. Where the fab
   offers an equivalent it holds in stock, check it against the rating in the
   part's value (`fab.py` lists any part that has neither).
-- **The RC522's header**: its position on the module was assumed, not
-  measured, and its pin order (SDA, SCK, MOSI, MISO, IRQ, GND, RST, 3.3V) is
-  the common blue module's as published, not read off a module to hand.
-  `check.py` holds the socket to that order; nothing checks the order itself,
-  or the position (the guide's "Putting it together"). Both want one look at
-  a real module before an order.
+- **The RC522's header** is where it was measured on one module, in the
+  order read off that module (SDA, SCK, MOSI, MISO, IRQ, GND, RST, 3.3V).
+  Whether modules bought later have their header in the same place is not
+  known: see the measurements above, and the guide's "Putting it together".
 - **The part numbers** were checked against manufacturers' pages, not against
   a distributor's stock: confirm each can be bought, and is not being
   withdrawn, when the BOM is quoted.

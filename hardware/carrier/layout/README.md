@@ -216,12 +216,15 @@ correct, not that it is the routing you would have chosen.
 
 ## Assumed, to confirm before ordering
 
-- The RC522's header: centred on the module's short edge, 2.5 mm in. Nothing
-  checks that position. `place.py` says where.
+- The RC522's header: its row of pins 13.65 mm from the two holes at its
+  end of the module, its SDA pin 7.7 mm in from the nearer of them, as
+  measured on one module (the carrier README says how). `check.py` holds J7
+  to that. Whether a module from another maker has its header in the same
+  place is not known: try one on the board before buying many.
 - The RC522's pin order: seen from the module's component side with the
   antenna to the right, SDA at the top to 3.3V at the bottom, so J7's pin 1
   (SDA) is the highest on the board. `check.py` holds the socket to that
-  order; the order itself is the common blue module's as published.
+  order, which was read off the same module.
 - The RC522's holes are 3.2 mm, on the pattern measured in the carrier README.
 
 ## History

@@ -239,12 +239,15 @@ RC = (23.55, 47.0)
 for tag, (x, y) in {"H_RC1": (16.15, 2.55), "H_RC2": (16.15, 36.7),
                     "H_RC3": (53.55, 7.0), "H_RC4": (53.55, 31.9)}.items():
     put(tag, RC[0] + x, RC[1] + y)
-# Its header: assumed centred on the module's short edge, 2.5 mm in. Seen
-# from its component side with the antenna to the right, which is how it
-# sits here, the module's header reads SDA at the top to 3.3V at the bottom,
-# so pin 1 (SDA) is highest on the board. check.py holds the socket to that
-# order. The header's POSITION on the module is still to confirm on one.
-align("J_RC522", False, "1", "8", (RC[0] + 2.5, RC[1] + 10.81), (0, 1))  # RC_PIN1, below
+# Its header, as measured on a module (the carrier README says how): the row
+# of pins 13.65 mm from the two holes at its end, H_RC1 and H_RC2, and the
+# SDA pin 7.7 mm in from H_RC1, which is half a millimetre nearer than
+# centred between the two. Seen from its component side with the antenna to
+# the right, which is how it sits here, the header reads SDA at the top to
+# 3.3V at the bottom, so pin 1 (SDA) is highest on the board. check.py holds
+# the socket to that order, and to its place against those two holes.
+RC_PIN1 = (RC[0] + 16.15 - 13.65, RC[1] + 2.55 + 7.7)
+align("J_RC522", False, "1", "8", RC_PIN1, (0, 1))
 put("LED_STATUS", 12.0, 52.0)
 put("R_STATUS", 12.0, 48.5, 0, True)  # its resistor, on the back
 align("J_LCD", False, "1", "4", (17.5, 49.0), (0, 1))  # a 4-wire cable to the backpack
@@ -319,11 +322,10 @@ row([("D_ESD_STOP", 0), ("R_STOP", 0), ("R_STOP_PU", 0), ("C_STOP", 0)], 72.9, 1
 # The reader's links and bulk capacitor, beside its header: each pair of
 # links level with the header pin it serves (SDA, SCK, MOSI, MISO from the
 # top), so no two of the four cross on their way there.
-RC_PIN1 = RC[1] + 10.81
 for i, pair in enumerate((("R_RC_I2C_SDA", "R_RC_SPI_CS"), ("R_RC_I2C_A1", "R_RC_SPI_SCLK"),
                           ("R_RC_I2C_A0", "R_RC_SPI_MOSI"), ("R_RC_I2C_SCL", "R_RC_SPI_MISO"))):
     for tag, x in zip(pair, (31.0, 34.5)):
-        put(tag, x, RC_PIN1 + 2.54 * i, 0, B)
+        put(tag, x, RC_PIN1[1] + 2.54 * i, 0, B)
 put("C_RC522", 30.0, 54.0, 0, B)
 
 # The two outputs at the bottom left: relays above their terminals.
@@ -333,7 +335,7 @@ _, y = box("K1", 0.8, 58.0, 90)
 box("K2", 0.8, y + 0.6, 90)
 # Each relay's driver in a column beside it. The second column is turned
 # round, so its coil and +5V pads face the channel between the two, where
-# the relay's pins are, and not the reader's socket 2.5 mm to its right: with
+# the relay's pins are, and not the reader's socket just to its right: with
 # them on that side the coil's track had to loop round a socket pin.
 for n, x, turn in ((1, 14.6, 0), (2, 19.6, 180)):
     column([(f"Q_K{n}", turn), (f"R_K{n}_GATE", turn), (f"R_K{n}_PD", turn), (f"D_K{n}_FLY", 90),

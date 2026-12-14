@@ -150,13 +150,15 @@ the two module sockets, which go on the **front**.
 **To confirm before plugging a reader in:** hold the RC522 with its parts
 towards you and its antenna to the right. Its header should then run down the
 left edge and read, from the top: SDA, SCK, MOSI, MISO, IRQ, GND, RST, 3.3V.
-J7 is wired for that order, which is the common blue module's as published,
-not read off a module to hand. A module that reads the other way would put
-its supply pins on signal lines: do not fit it.
+J7 is wired for that order, which was read off one of the Hackspace's
+modules. A module that reads the other way would put its supply pins on
+signal lines: do not fit it.
 
 Then that the header lines up with J7 with the module's holes over H9-H12.
-The header's position on the module was assumed (centred on its short edge,
-2.5 mm in), not measured. If it is off, J7 moves on the board.
+J7 is where the header was measured to be on that module. A module from
+another maker may have its header elsewhere by more than the screws give:
+if the holes do not line up with the header in J7, leave out the two
+standoffs at the header's end rather than bend the pins.
 :::
 
 # Wiring

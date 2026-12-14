@@ -19,8 +19,11 @@ report=${2:-${board%.kicad_pcb}.drc.rpt}
 
 rm -f "$report"
 status=0
-kicad-cli pcb drc --severity-error --severity-warning --refill-zones --exit-code-violations \
-    -o "$report" "$board" || status=$?
+# --all-track-errors: without it KiCad stops at the first finding on each
+# track, and which that is depends on what else is on the board, so the report
+# can name a clearance to a hole and say nothing of the nets the track shorts.
+kicad-cli pcb drc --severity-error --severity-warning --all-track-errors --refill-zones \
+    --exit-code-violations -o "$report" "$board" || status=$?
 [ -f "$report" ] || { echo "drc: kicad-cli wrote no report (exit $status)" >&2; exit 1; }
 grep '^\*\* Found' "$report"
 # Three counts, and every one of them zero. Counted here rather than trusted

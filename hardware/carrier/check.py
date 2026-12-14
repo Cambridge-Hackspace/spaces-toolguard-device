@@ -29,8 +29,13 @@ footprints (#25). `uv run python check.py`; exits non-zero on any failure.
    XIAO's two sockets are checked pad by pad, by position on the board,
    against each module's own pin order as written down here. The netlist
    cannot see a socket turned end for end: every net still reaches a pad.
-   This does not prove the tables below match the modules: that is a
-   module on the bench, once.
+   The RC522's socket is also held to where the header is on the module,
+   measured from the two mounting holes beside it: a socket in the right
+   order and half a millimetre off does not let the module's screws in.
+   The module's other two holes are held to nothing here.
+   This does not prove the tables below match the modules. The RC522's
+   order and its header's place were read off one module on the bench; the
+   XIAO's are Seeed's as published.
 8. **The Qwiic port is in Qwiic's order**: GND, 3.3 V, SDA, SCL from the
    connector's pin 1. A cable is keyed and cannot be turned, so a port in
    another order puts 3.3 V across whatever is plugged in.
@@ -281,6 +286,13 @@ def ideal_diodes(circuit):
 RC522_HEADER = ("SDA", "SCK", "MOSI", "MISO", "IRQ", "GND", "RST", "3.3V")
 RC522_NETS = {"SDA": "RC_SDA", "SCK": "RC_SCK", "MOSI": "RC_MOSI", "MISO": "RC_MISO",
               "IRQ": None, "GND": "GND", "RST": "+3V3", "3.3V": "+3V3"}
+# Where that header is on the module, from the two mounting holes at the
+# header's end, which is what the fit depends on. Measured on one module,
+# off two photographs scaled by the header's own pitch (the README has the
+# figures and what they were checked against).
+RC522_ROW_TO_HOLES = 13.65  # mm, towards the antenna
+RC522_HOLE_TO_SDA = 7.7  # mm, down the header from the hole on SDA's side
+RC522_HOLES_APART = 34.15  # mm, those two holes, by caliper and by the photographs
 # The XIAO seen from its component side with its USB-C at the top: the left
 # row and the right row, each from the USB end (Seeed's pinout). The rows are
 # 15.24 mm apart and the pins 2.54 mm.
@@ -313,11 +325,20 @@ def rc522_fits(layout):
     if not socket["front"]:
         fail("modules: the RC522's socket is on the back; its module is read from the front")
         return
-    hx, hy = centre([h["pads"][0] for h in holes])
+    # The module's own axes, from its holes. The two holes at the header's
+    # end are the two nearest the socket, and they are level with each other
+    # on the module, so the line through them runs along the header. The
+    # antenna is towards the other two.
     sx, sy = centre(socket["pads"])
-    ax, ay = hx - sx, hy - sy
-    span = math.hypot(ax, ay)
-    ax, ay = ax / span, ay / span
+    spots = sorted((h["pads"][0] for h in holes),
+                   key=lambda h: math.hypot(h["x"] - sx, h["y"] - sy))
+    near, far = spots[:2], spots[2:]
+    dx, dy = near[1]["x"] - near[0]["x"], near[1]["y"] - near[0]["y"]
+    span = math.hypot(dx, dy)
+    ax, ay = -dy / span, dx / span
+    (nx, ny), (fx, fy) = centre(near), centre(far)
+    if (fx - nx) * ax + (fy - ny) * ay < 0:
+        ax, ay = -ax, -ay
     # "Down the header" for an antenna pointing right (1, 0) is (0, 1): y is down.
     down = (-ay, ax)
     pads = sorted(socket["pads"], key=lambda p: p["x"] * down[0] + p["y"] * down[1])
@@ -332,6 +353,23 @@ def rc522_fits(layout):
             fail(f"modules: the RC522's {signal} pin lands on J_RC522 pad {pad['num']}, "
                  f"which is {have or 'unconnected'}, not {want or 'unconnected'}: "
                  f"the socket is the wrong way round for the module")
+    near.sort(key=lambda h: h["x"] * down[0] + h["y"] * down[1])  # SDA's side first
+    if abs(span - RC522_HOLES_APART) > NEAR:
+        fail(f"modules: the two mounting holes at the RC522's header end are {span:.2f} mm "
+             f"apart, and the module's are {RC522_HOLES_APART} mm")
+    # Each end of the row against the line through the two holes. The row's
+    # middle would do for a socket moved bodily, and would let through a hole
+    # out of place by twice what either end does.
+    for signal, pad in ((RC522_HEADER[0], pads[0]), (RC522_HEADER[-1], pads[-1])):
+        along = (near[0]["x"] - pad["x"]) * ax + (near[0]["y"] - pad["y"]) * ay
+        if abs(along - RC522_ROW_TO_HOLES) > NEAR:
+            fail(f"modules: the RC522's {signal} pad is {along:.2f} mm from the line of the two "
+                 f"mounting holes at its end of the module, and the module's header is "
+                 f"{RC522_ROW_TO_HOLES} mm from it")
+    drop = (pads[0]["x"] - near[0]["x"]) * down[0] + (pads[0]["y"] - near[0]["y"]) * down[1]
+    if abs(drop - RC522_HOLE_TO_SDA) > NEAR:
+        fail(f"modules: the RC522's SDA pad is {drop:.2f} mm down from the mounting hole on its "
+             f"side, and the module's SDA pin is {RC522_HOLE_TO_SDA} mm down from its")
 
 
 def xiao_fits(design, layout):
